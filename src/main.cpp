@@ -68,9 +68,7 @@ protected:
         auto o=ed->createObject(id,p,false);
         if (!o) return nullptr;
         o->m_objectType=GameObjectType::Decoration;
-        auto spriteColor=ed->m_effectManager->getColorSprite(channel);
-        o->m_mainColor=spriteColor;
-        o->m_detailColor=spriteColor;
+        o->addToColorGroup(channel);
         o->setObjectColor(STYLES[m_style].colors[channel-900]);
         o->setGlowColor(STYLES[m_style].colors[channel-900]);
         o->setScaleX(sx); o->setScaleY(sy);
