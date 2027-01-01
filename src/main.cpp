@@ -3,56 +3,61 @@
 #include <Geode/ui/Popup.hpp>
 #include <array>
 #include <vector>
+#include <set>
 #include <algorithm>
+#include <cmath>
 
 using namespace geode::prelude;
 
 struct Style {
     const char* name;
+    const char* desc;
     ccColor3B main;
     ccColor3B second;
     ccColor3B dark;
 };
 
 static const std::array<Style, 3> STYLES = {{
-    {"Slaughterhouse", {255, 35, 35}, {255, 120, 0}, {45, 0, 0}},
-    {"Tidal Wave", {0, 170, 255}, {0, 255, 230}, {0, 25, 80}},
-    {"Hell", {255, 70, 0}, {255, 200, 0}, {35, 0, 0}}
+    {"SLAUGHTER", "dark + red cuts", {255, 30, 30}, {255, 110, 0}, {25, 0, 0}},
+    {"TIDAL WAVE", "water + bubbles", {0, 160, 255}, {0, 255, 225}, {0, 20, 70}},
+    {"HELL", "lava + pillars", {255, 80, 0}, {255, 205, 0}, {35, 5, 0}}
 }};
 
-class AutoDecoPopup : public Popup {
+class StyleForgePopup : public Popup {
 protected:
-    int m_style = 1;
-    CCLabelBMFont* m_styleLabel = nullptr;
-    std::array<bool, 6> m_options = {true, true, true, true, true, true};
+    int m_style = 0;
+    CCLabelBMFont* m_selected = nullptr;
+    std::array<bool, 4> m_opt = {true, true, true, true};
 
-    CCLabelBMFont* makeLabel(const char* text, float scale, CCPoint pos) {
-        auto label = CCLabelBMFont::create(text, "bigFont.fnt");
-        label->setScale(scale);
-        label->setPosition(pos);
-        m_mainLayer->addChild(label);
-        return label;
+    CCLabelBMFont* label(const char* text, float scale, CCPoint pos, ccColor3B color = {255,255,255}) {
+        auto l = CCLabelBMFont::create(text, "bigFont.fnt");
+        l->setScale(scale);
+        l->setPosition(pos);
+        l->setColor(color);
+        m_mainLayer->addChild(l);
+        return l;
     }
 
     void onStyle(CCObject* sender) {
-        int dir = sender->getTag();
-        m_style = (m_style + dir + 3) % 3;
-        m_styleLabel->setString(STYLES[m_style].name);
-        m_styleLabel->setColor(STYLES[m_style].main);
+        m_style = sender->getTag();
+        m_selected->setPosition({28.f, 205.f - m_style * 55.f});
+        m_selected->setColor(STYLES[m_style].main);
     }
 
-    void onOption(CCObject* sender) {
+    void onOpt(CCObject* sender) {
         int i = sender->getTag();
-        m_options[i] = !m_options[i];
+        m_opt[i] = !m_opt[i];
     }
 
-    GameObject* addDeco(LevelEditorLayer* editor, int id, CCPoint pos,
-                        ccColor3B color, float scale, int opacity, int z) {
-        auto obj = editor->createObject(id, pos, false);
+    GameObject* deco(LevelEditorLayer* ed, int id, CCPoint pos, ccColor3B color,
+                     float sx, float sy, float rot, int opacity, int z) {
+        auto obj = ed->createObject(id, pos, false);
         if (!obj) return nullptr;
         obj->m_objectType = GameObjectType::Decoration;
         obj->setColor(color);
-        obj->setScale(scale);
+        obj->setScaleX(sx);
+        obj->setScaleY(sy);
+        obj->setRotation(rot);
         obj->setOpacity(opacity);
         obj->setZOrder(z);
         obj->m_editorLayer = 9;
@@ -60,140 +65,176 @@ protected:
     }
 
     void onReset(CCObject*) {
-        auto editor = LevelEditorLayer::get();
-        if (!editor) return;
-        auto objects = editor->getAllObjects();
+        auto ed = LevelEditorLayer::get();
+        if (!ed) return;
         std::vector<GameObject*> remove;
-        for (int i = 0; i < objects->count(); i++) {
-            auto obj = static_cast<GameObject*>(objects->objectAtIndex(i));
+        auto all = ed->getAllObjects();
+        for (int i = 0; i < all->count(); i++) {
+            auto obj = static_cast<GameObject*>(all->objectAtIndex(i));
             if (obj && obj->m_editorLayer == 9) remove.push_back(obj);
         }
-        for (auto obj : remove) editor->removeObject(obj, true);
-        Notification::create("Auto Deco removed", NotificationIcon::Success)->show();
+        for (auto obj : remove) ed->removeObject(obj, true);
+        Notification::create("StyleForge deco removed", NotificationIcon::Success)->show();
     }
 
     void onDecorate(CCObject*) {
-        auto editor = LevelEditorLayer::get();
-        if (!editor) return;
+        auto ed = LevelEditorLayer::get();
+        if (!ed) return;
 
-        auto objects = editor->getAllObjects();
         std::vector<CCPoint> blocks;
-        float minX = 999999.f, maxX = -999999.f;
+        std::set<std::pair<int,int>> occupied;
+        float minX = 1e9f, maxX = -1e9f, minY = 1e9f;
 
-        for (int i = 0; i < objects->count(); i++) {
-            auto obj = static_cast<GameObject*>(objects->objectAtIndex(i));
+        auto all = ed->getAllObjects();
+        for (int i = 0; i < all->count(); i++) {
+            auto obj = static_cast<GameObject*>(all->objectAtIndex(i));
             if (!obj || obj->m_editorLayer == 9) continue;
             int id = obj->m_objectID;
-            if (id == 1 || id == 2 || id == 3 || id == 4 || id == 5 ||
-                id == 6 || id == 7 || id == 8 || id == 39 || id == 211) {
-                blocks.push_back(obj->getPosition());
-                minX = std::min(minX, obj->getPositionX());
-                maxX = std::max(maxX, obj->getPositionX());
+            if (id >= 1 && id <= 8) {
+                auto p = obj->getPosition();
+                blocks.push_back(p);
+                occupied.insert({(int)std::round(p.x / 30.f), (int)std::round(p.y / 30.f)});
+                minX = std::min(minX, p.x);
+                maxX = std::max(maxX, p.x);
+                minY = std::min(minY, p.y);
             }
         }
 
         if (blocks.empty()) {
-            Notification::create("No layout blocks found", NotificationIcon::Error)->show();
+            Notification::create("Make a layout first", NotificationIcon::Error)->show();
             return;
         }
 
-        auto style = STYLES[m_style];
+        auto s = STYLES[m_style];
         int created = 0;
 
-        if (m_options[4]) {
-            for (float x = minX - 60.f; x <= maxX + 60.f; x += 150.f) {
-                addDeco(editor, 1886, {x, 150.f}, style.dark, 7.f, 90, -10);
+        // Background frames
+        if (m_opt[2]) {
+            for (float x = minX - 90.f; x <= maxX + 90.f; x += 180.f) {
+                deco(ed, 467, {x, 165.f}, s.dark, 5.5f, 5.5f, 0, 120, -9);
+                deco(ed, 467, {x, 165.f}, s.main, 4.6f, 4.6f, 45, 55, -8);
+                deco(ed, 1886, {x, 165.f}, s.dark, 5.f, 5.f, 0, 80, -10);
+                created += 3;
+            }
+        }
+
+        // Lava / water line under layout
+        if (m_opt[3]) {
+            for (float x = minX - 60.f; x <= maxX + 60.f; x += 30.f) {
+                if (m_style == 1) {
+                    deco(ed, 2113, {x, minY - 55.f}, s.second, 0.8f, 0.8f, 0, 130, -5);
+                } else {
+                    deco(ed, 8, {x, minY - 50.f}, s.main, 1.f, 1.4f, 0, 200, -5);
+                    deco(ed, 1886, {x, minY - 65.f}, s.second, 1.2f, 0.5f, 0, 130, -6);
+                }
                 created++;
             }
         }
 
-        for (auto pos : blocks) {
-            if (created > 2500) break;
-            if (m_options[1]) { addDeco(editor, 1886, pos, style.main, 1.8f, 110, -3); created++; }
-            if (m_options[0]) { addDeco(editor, 1886, pos, style.second, 1.25f, 170, -2); created++; }
-            if (m_options[3]) { addDeco(editor, 1886, pos, style.dark, 0.95f, 220, -1); created++; }
-            if (m_options[2]) { addDeco(editor, 1886, pos, style.main, 0.55f, 150, 1); created++; }
-            if (m_options[5] && ((int)pos.x % 90 == 0)) {
-                addDeco(editor, 1886, {pos.x, pos.y + 45.f}, style.second, 0.35f, 180, -4);
+        for (auto p : blocks) {
+            int gx = (int)std::round(p.x / 30.f);
+            int gy = (int)std::round(p.y / 30.f);
+            bool topOpen = !occupied.count({gx, gy + 1});
+            bool leftOpen = !occupied.count({gx - 1, gy});
+
+            // Dark fill + colored frame, not just glow
+            deco(ed, 467, p, s.dark, 1.f, 1.f, 0, 255, -2);
+            deco(ed, 467, p, s.main, 1.08f, 1.08f, 0, 255, -1);
+            deco(ed, 467, p, s.second, 0.72f, 0.72f, 0, 160, 0);
+            created += 3;
+
+            if (m_opt[0] && topOpen) {
+                deco(ed, 1886, {p.x, p.y + 16.f}, s.second, 1.15f, 0.18f, 0, 220, 1);
                 created++;
+            }
+
+            if (m_opt[1] && leftOpen && gx % 3 == 0) {
+                // Pillar going down
+                deco(ed, 467, {p.x - 15.f, p.y - 75.f}, s.dark, 0.45f, 5.f, 0, 200, -4);
+                deco(ed, 467, {p.x - 15.f, p.y - 75.f}, s.main, 0.22f, 5.f, 0, 160, -3);
+                created += 2;
+            }
+
+            // Style details
+            if (m_style == 0 && topOpen && gx % 4 == 0) {
+                deco(ed, 8, {p.x, p.y + 55.f}, s.main, 0.8f, 1.2f, 180, 230, -3);
+                deco(ed, 467, {p.x, p.y + 95.f}, s.second, 0.12f, 1.6f, 0, 200, -3);
+                deco(ed, 467, p, s.second, 1.25f, 0.14f, 35, 180, 1);
+                created += 3;
+            }
+            if (m_style == 1 && gx % 3 == 0) {
+                deco(ed, 2113, {p.x + 25.f, p.y + 45.f}, s.second, 0.45f, 0.45f, 0, 170, -3);
+                deco(ed, 2113, {p.x - 20.f, p.y + 75.f}, s.main, 0.28f, 0.28f, 0, 150, -3);
+                deco(ed, 467, {p.x, p.y - 35.f}, s.second, 1.4f, 0.35f, 0, 120, -3);
+                created += 3;
+            }
+            if (m_style == 2 && topOpen && gx % 4 == 0) {
+                deco(ed, 8, {p.x, p.y + 42.f}, s.second, 0.65f, 1.5f, 0, 220, -3);
+                deco(ed, 8, {p.x, p.y + 42.f}, s.main, 0.4f, 1.f, 0, 230, -2);
+                created += 2;
             }
         }
 
-        Notification::create(
-            fmt::format("Decorated! {} objects", created),
-            NotificationIcon::Success
-        )->show();
+        Notification::create(fmt::format("StyleForge: {} objects", created),
+                             NotificationIcon::Success)->show();
         this->onClose(nullptr);
     }
 
     bool init() {
-        if (!Popup::init(440.f, 280.f)) return false;
-        this->setTitle("Auto Deco");
+        if (!Popup::init(470.f, 300.f)) return false;
+        this->setTitle("StyleForge");
 
-        makeLabel("Style:", 0.55f, {75.f, 225.f});
-        m_styleLabel = makeLabel(STYLES[m_style].name, 0.65f, {235.f, 225.f});
-        m_styleLabel->setColor(STYLES[m_style].main);
+        label("CHOOSE YOUR STYLE", 0.45f, {125.f, 255.f}, {255, 220, 80});
+        m_selected = label(">", 0.8f, {28.f, 205.f}, STYLES[0].main);
 
-        auto leftSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-        leftSpr->setFlipX(true);
-        leftSpr->setScale(0.7f);
-        auto left = CCMenuItemSpriteExtra::create(leftSpr, this, menu_selector(AutoDecoPopup::onStyle));
-        left->setTag(-1);
-        left->setPosition({145.f, 225.f});
-        m_buttonMenu->addChild(left);
+        for (int i = 0; i < 3; i++) {
+            float y = 205.f - i * 55.f;
+            auto card = CCSprite::createWithSpriteFrameName("GJ_square01_001.png");
+            card->setScaleX(3.4f);
+            card->setScaleY(1.15f);
+            card->setColor(STYLES[i].dark);
+            auto btn = CCMenuItemSpriteExtra::create(card, this, menu_selector(StyleForgePopup::onStyle));
+            btn->setTag(i);
+            btn->setPosition({135.f, y});
+            m_buttonMenu->addChild(btn);
 
-        auto rightSpr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
-        rightSpr->setScale(0.7f);
-        auto right = CCMenuItemSpriteExtra::create(rightSpr, this, menu_selector(AutoDecoPopup::onStyle));
-        right->setTag(1);
-        right->setPosition({345.f, 225.f});
-        m_buttonMenu->addChild(right);
-
-        makeLabel("Color:", 0.55f, {75.f, 195.f});
-        for (int i = 0; i < 8; i++) {
-            auto square = CCSprite::createWithSpriteFrameName("GJ_square01_001.png");
-            square->setScale(0.55f);
-            square->setPosition({135.f + i * 32.f, 195.f});
-            square->setColor(i % 2 ? STYLES[m_style].second : STYLES[m_style].main);
-            m_mainLayer->addChild(square);
+            label(STYLES[i].name, 0.48f, {135.f, y + 9.f}, STYLES[i].main);
+            label(STYLES[i].desc, 0.32f, {135.f, y - 13.f});
         }
 
-        const char* names[6] = {"Outline", "Outer glow", "Inner glow",
-                                "Block fill", "Background", "Particles"};
-        for (int i = 0; i < 6; i++) {
-            float x = i < 3 ? 55.f : 245.f;
-            float y = 160.f - (i % 3) * 32.f;
-
+        label("SETTINGS", 0.45f, {360.f, 255.f}, {255, 220, 80});
+        const char* names[4] = {"Top light", "Pillars", "BG frames", "Floor effect"};
+        for (int i = 0; i < 4; i++) {
+            float y = 215.f - i * 38.f;
             auto off = CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
             auto on = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
-            off->setScale(0.75f);
-            on->setScale(0.75f);
-            auto toggle = CCMenuItemToggler::create(off, on, this, menu_selector(AutoDecoPopup::onOption));
+            off->setScale(0.7f);
+            on->setScale(0.7f);
+            auto toggle = CCMenuItemToggler::create(off, on, this, menu_selector(StyleForgePopup::onOpt));
             toggle->setTag(i);
             toggle->toggle(true);
-            toggle->setPosition({x, y});
+            toggle->setPosition({300.f, y});
             m_buttonMenu->addChild(toggle);
-
-            auto label = makeLabel(names[i], 0.42f, {x + 78.f, y});
-            label->setAnchorPoint({0.f, 0.5f});
+            auto l = label(names[i], 0.4f, {325.f, y});
+            l->setAnchorPoint({0.f, 0.5f});
         }
 
-        auto resetSpr = ButtonSprite::create("Reset", "goldFont.fnt", "GJ_button_06.png", 0.8f);
-        auto reset = CCMenuItemSpriteExtra::create(resetSpr, this, menu_selector(AutoDecoPopup::onReset));
-        reset->setPosition({120.f, 35.f});
+        auto resetSpr = ButtonSprite::create("Remove", "goldFont.fnt", "GJ_button_06.png", 0.75f);
+        auto reset = CCMenuItemSpriteExtra::create(resetSpr, this, menu_selector(StyleForgePopup::onReset));
+        reset->setPosition({110.f, 32.f});
         m_buttonMenu->addChild(reset);
 
-        auto decoSpr = ButtonSprite::create("Decorate", "goldFont.fnt", "GJ_button_01.png", 0.9f);
-        auto deco = CCMenuItemSpriteExtra::create(decoSpr, this, menu_selector(AutoDecoPopup::onDecorate));
-        deco->setPosition({300.f, 35.f});
-        m_buttonMenu->addChild(deco);
+        auto buildSpr = ButtonSprite::create("BUILD STYLE", "goldFont.fnt", "GJ_button_01.png", 0.85f);
+        auto build = CCMenuItemSpriteExtra::create(buildSpr, this, menu_selector(StyleForgePopup::onDecorate));
+        build->setPosition({330.f, 32.f});
+        m_buttonMenu->addChild(build);
 
         return true;
     }
 
 public:
-    static AutoDecoPopup* create() {
-        auto ret = new AutoDecoPopup();
+    static StyleForgePopup* create() {
+        auto ret = new StyleForgePopup();
         if (ret && ret->init()) {
             ret->autorelease();
             return ret;
@@ -203,19 +244,18 @@ public:
     }
 };
 
-class $modify(AutoDecoEditorUI, EditorUI) {
-    void onAutoDeco(CCObject*) {
-        AutoDecoPopup::create()->show();
+class $modify(StyleForgeEditorUI, EditorUI) {
+    void onStyleForge(CCObject*) {
+        StyleForgePopup::create()->show();
     }
 
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
-
         auto menu = CCMenu::create();
         auto sprite = CCSprite::createWithSpriteFrameName("GJ_plusBtn_001.png");
         sprite->setScale(0.7f);
         auto button = CCMenuItemSpriteExtra::create(
-            sprite, nullptr, this, menu_selector(AutoDecoEditorUI::onAutoDeco)
+            sprite, nullptr, this, menu_selector(StyleForgeEditorUI::onStyleForge)
         );
         menu->addChild(button);
         menu->setPosition({35.f, CCDirector::get()->getWinSize().height - 35.f});
