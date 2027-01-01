@@ -1,11 +1,11 @@
 {
-    "geode": "6.2.1",
+    "geode": "6.0.0",
     "gd": {
         "android": "2.2091"
     },
     "id": "toxicnova132.auto-deco-styles",
-    "name": "Auto Deco Styles",
-    "version": "v0.1.0",
+    "name": "StyleForge Auto Deco",
+    "version": "v1.0.1",
     "developer": "ToxicNova132",
-    "description": "Automatically decorates layouts in Slaughterhouse, Tidal Wave and Hell styles."
+    "description": "Build Slaughterhouse, Tidal Wave and Hell decoration from a layout."
 }
