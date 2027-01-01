@@ -12,7 +12,7 @@ using namespace geode::prelude;
 struct Style {
     const char* name;
     const char* desc;
-    std::array<ccColor3B,5> colors; // 900 dark, 901 main, 902 second, 903 edge, 904 light
+    std::array<ccColor3B,5> colors;
 };
 
 static const std::array<Style,3> STYLES = {{
@@ -68,9 +68,9 @@ protected:
         auto o=ed->createObject(id,p,false);
         if (!o) return nullptr;
         o->m_objectType=GameObjectType::Decoration;
-        auto action=ed->m_effectManager->getColorAction(channel);
-        o->m_mainColor=action;
-        o->m_detailColor=action;
+        auto spriteColor=ed->m_effectManager->getColorSprite(channel);
+        o->m_mainColor=spriteColor;
+        o->m_detailColor=spriteColor;
         o->setObjectColor(STYLES[m_style].colors[channel-900]);
         o->setGlowColor(STYLES[m_style].colors[channel-900]);
         o->setScaleX(sx); o->setScaleY(sy);
@@ -134,26 +134,22 @@ protected:
             bool left=!occ.count({gx-1,gy});
             bool right=!occ.count({gx+1,gy});
 
-            // Fill inside block
             if (m_opt[0]) {
                 deco(ed,1886,p,900,1.02f,1.02f,0,255,-2);
                 deco(ed,1886,p,901,0.82f,0.82f,0,90,-1);
                 created+=2;
             }
 
-            // Detailed frame
             if (m_opt[1]) {
                 if (top)    deco(ed,1886,{p.x,p.y+14.f},903,1.0f,0.14f,0,255,2);
                 if (bottom) deco(ed,1886,{p.x,p.y-14.f},901,1.0f,0.14f,0,255,2);
                 if (left)   deco(ed,1886,{p.x-14.f,p.y},901,0.14f,1.0f,0,255,2);
                 if (right)  deco(ed,1886,{p.x+14.f,p.y},902,0.14f,1.0f,0,255,2);
-                // Inner frame
                 deco(ed,1886,{p.x,p.y+9.f},902,0.72f,0.07f,0,200,2);
                 deco(ed,1886,{p.x,p.y-9.f},902,0.72f,0.07f,0,200,2);
                 created+=6;
             }
 
-            // Pattern inside, different per style
             if (m_opt[2]) {
                 if (m_style==0) {
                     deco(ed,8,{p.x-7.f,p.y-7.f},901,0.40f,0.55f,0,255,1);
@@ -174,7 +170,6 @@ protected:
                 created+=4;
             }
 
-            // Small corner details
             if (m_opt[3] && (top || left)) {
                 deco(ed,2113,{p.x-10.f,p.y+10.f},904,0.18f,0.18f,0,255,3);
                 deco(ed,2113,{p.x+10.f,p.y-10.f},902,0.15f,0.15f,0,255,3);
@@ -203,7 +198,6 @@ protected:
             btn->setTag(i); btn->setPosition({x,200.f});
             m_buttonMenu->addChild(btn);
 
-            // Preview: mini decorated block
             for (int j=0;j<5;j++) {
                 auto sq=CCSprite::createWithSpriteFrameName("GJ_square01_001.png");
                 sq->setScale(0.55f-j*0.07f);
